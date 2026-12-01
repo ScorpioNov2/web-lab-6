@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -231,6 +231,86 @@ test('CSV export preserves the destination when the revision changes', async () 
 			&& error.after === 6,
 	);
 	assert.equal(await readFile(destination, 'utf8'), 'existing file');
+});
+
+test('CSV export observes progress-consumer backpressure before requesting another page', async () => {
+	const directory = await temporaryDirectory();
+	const destination = join(directory, 'students.csv');
+	let pageRequests = 0;
+	let announceProgress;
+	let releaseProgress;
+	const progressStarted = new Promise((resolve) => { announceProgress = resolve; });
+	const progressGate = new Promise((resolve) => { releaseProgress = resolve; });
+	const apiClient = {
+		async requireAdmin() {},
+		async getAuditRevision() { return { revision: 1 }; },
+		async searchStudents({ page }) {
+			pageRequests += 1;
+			return {
+				page,
+				totalPages: 2,
+				content: [exportStudent({ isuId: String(page + 1) })],
+			};
+		},
+	};
+	const exportPromise = exportStudents({
+		apiClient,
+		destination,
+		pageSize: 1,
+		onProgress: async ({ rowsExported }) => {
+			if (rowsExported === 1) {
+				announceProgress();
+				await progressGate;
+			}
+		},
+	});
+	let timeout;
+
+	try {
+		await Promise.race([
+			progressStarted,
+			new Promise((_, reject) => {
+				timeout = setTimeout(() => reject(new Error('Progress callback did not run')), 2_000);
+			}),
+		]);
+		assert.equal(pageRequests, 1);
+	} finally {
+		clearTimeout(timeout);
+		releaseProgress();
+	}
+
+	await exportPromise;
+	assert.equal(pageRequests, 2);
+});
+
+test('CSV export cancellation preserves the destination and removes staged output', async () => {
+	const directory = await temporaryDirectory();
+	const destination = join(directory, 'students.csv');
+	await writeFile(destination, 'existing file');
+	const controller = new AbortController();
+	const apiClient = {
+		async requireAdmin() {},
+		async getAuditRevision() { return { revision: 1 }; },
+		async searchStudents() {
+			return {
+				page: 0,
+				totalPages: 1,
+				content: [exportStudent()],
+			};
+		},
+	};
+
+	await assert.rejects(
+		exportStudents({
+			apiClient,
+			destination,
+			signal: controller.signal,
+			onProgress() { controller.abort(); },
+		}),
+		(error) => error.name === 'AbortError',
+	);
+	assert.equal(await readFile(destination, 'utf8'), 'existing file');
+	assert.deepEqual(await readdir(directory), ['students.csv']);
 });
 
 test('Java API client does not follow redirects and rejects oversized responses', async () => {
