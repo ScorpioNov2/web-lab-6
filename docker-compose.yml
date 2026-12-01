@@ -41,8 +41,34 @@ services:
     networks:
       - app-network
 
+  node-backend:
+    build:
+      context: ./node-backend
+      dockerfile: Dockerfile
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+    expose:
+      - "3001"
+    volumes:
+      - node-audit-data:/app/data
+    restart: always
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    networks:
+      - app-network
+
 volumes:
   sqlite-data:
+  node-audit-data:
 
 networks:
   app-network:
