@@ -1,0 +1,17 @@
+{
+  "name": "node-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "test:webrtc": "node interop-browser.manual.js"
+  },
+  "devDependencies": {
+    "werift": "^0.29.2"
+  }
+}
