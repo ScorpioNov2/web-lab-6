@@ -55,6 +55,10 @@ public class StudentEventOutboxRepository {
                         record.get(ATTEMPTS)));
     }
 
+    public long countEvents() {
+        return dsl.selectCount().from(OUTBOX).fetchSingle(0, Long.class);
+    }
+
     public void markDelivered(String eventId, String deliveredAt) {
         dsl.update(OUTBOX)
                 .set(DELIVERED_AT, deliveredAt)
