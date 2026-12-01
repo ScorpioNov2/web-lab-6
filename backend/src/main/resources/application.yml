@@ -34,3 +34,14 @@ app:
     secret: ${JWT_SECRET}
     access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+lab6:
+  audit:
+    delivery:
+      endpoint: ${LAB6_AUDIT_NODE_URL:http://node-backend:3001/internal/audit/events}
+      internal-token: ${LAB6_INTERNAL_TOKEN}
+      enabled: ${LAB6_AUDIT_DELIVERY_ENABLED:true}
+      interval-ms: ${LAB6_AUDIT_DELIVERY_INTERVAL_MS:1000}
+      connect-timeout-ms: ${LAB6_AUDIT_CONNECT_TIMEOUT_MS:2000}
+      request-timeout-ms: ${LAB6_AUDIT_REQUEST_TIMEOUT_MS:5000}
+      batch-size: ${LAB6_AUDIT_BATCH_SIZE:25}

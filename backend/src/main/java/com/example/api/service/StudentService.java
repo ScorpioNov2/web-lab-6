@@ -1,5 +1,6 @@
 package com.example.api.service;
 
+import com.example.api.audit.StudentAuditOutboxService;
 import com.example.api.dto.request.StudentCreateRequest;
 import com.example.api.dto.request.StudentPatchRequest;
 import com.example.api.dto.request.StudentSearchRequest;
@@ -18,10 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentService {
     private final StudentQueryService queryService;
     private final StudentCommandService commandService;
+    private final StudentAuditOutboxService auditOutbox;
 
-    public StudentService(StudentQueryService queryService, StudentCommandService commandService) {
+    public StudentService(
+            StudentQueryService queryService,
+            StudentCommandService commandService,
+            StudentAuditOutboxService auditOutbox) {
         this.queryService = queryService;
         this.commandService = commandService;
+        this.auditOutbox = auditOutbox;
     }
 
     @Transactional(readOnly = true)
@@ -39,17 +45,24 @@ public class StudentService {
 
     @Transactional
     public StudentResponse create(StudentCreateRequest request) {
-        return toResponse(commandService.create(request));
+        StudentRecord created = commandService.create(request);
+        auditOutbox.recordCreated(created);
+        return toResponse(created);
     }
 
     @Transactional
     public StudentResponse patch(long isuId, StudentPatchRequest request) {
-        return toResponse(commandService.patch(isuId, request));
+        StudentRecord before = queryService.getByIsuId(isuId);
+        StudentRecord updated = commandService.patch(isuId, request);
+        auditOutbox.recordUpdated(before, updated);
+        return toResponse(updated);
     }
 
     @Transactional
     public void delete(long isuId) {
+        StudentRecord deleted = queryService.getByIsuId(isuId);
         commandService.delete(isuId);
+        auditOutbox.recordDeleted(deleted);
     }
 
     private StudentResponse toResponse(StudentRecord student) {
