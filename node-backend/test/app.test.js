@@ -15,6 +15,23 @@ let auditJournal;
 let server;
 let baseUrl;
 let nextEventNumber = 1;
+const signalingToken = 'verified-admin-access-token';
+const sessionId = '00000000-0000-4000-8000-000000000099';
+const publishedEventIds = [];
+const sessionRequests = [];
+
+const realtimeSessions = {
+	async createSession(offer, token) {
+		sessionRequests.push({ offer, token });
+		return { sessionId, type: 'answer', sdp: 'test-answer' };
+	},
+	closeSession(id, token) {
+		return id === sessionId && token === signalingToken;
+	},
+	async publishStudentEvent(event) {
+		publishedEventIds.push(event.eventId);
+	},
+};
 
 function createEvent(overrides = {}) {
 	const eventNumber = String(nextEventNumber++).padStart(12, '0');
@@ -45,7 +62,7 @@ async function startServer() {
 		LAB6_INTERNAL_TOKEN: serviceToken,
 		AUDIT_JOURNAL_PATH: journalPath,
 	});
-	server = createServer(createApp({ config, auditJournal }));
+	server = createServer(createApp({ config, auditJournal, realtimeSessions }));
 	await new Promise((resolve, reject) => {
 		server.once('error', reject);
 		server.listen(0, '127.0.0.1', resolve);
@@ -115,6 +132,43 @@ test('public audit access is not exposed', async () => {
 	assert.equal(response.status, 404);
 });
 
+test('WebRTC signaling requires a bearer token and delegates complete offers', async () => {
+	const unauthorized = await fetch(`${baseUrl}/api/webrtc/sessions`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ type: 'offer', sdp: 'complete' }),
+	});
+	assert.equal(unauthorized.status, 401);
+
+	const offer = { type: 'offer', sdp: 'complete' };
+	const response = await fetch(`${baseUrl}/api/webrtc/sessions`, {
+		method: 'POST',
+		headers: {
+			Authorization: `Bearer ${signalingToken}`,
+			'Content-Type': 'application/json',
+		},
+		body: JSON.stringify(offer),
+	});
+	assert.equal(response.status, 201);
+	assert.deepEqual(await response.json(), { sessionId, type: 'answer', sdp: 'test-answer' });
+	assert.deepEqual(sessionRequests.at(-1), { offer, token: signalingToken });
+});
+
+test('WebRTC session cleanup requires the original bearer token', async () => {
+	const unauthorized = await fetch(`${baseUrl}/api/webrtc/sessions/${sessionId}`, {
+		method: 'DELETE',
+		headers: { Authorization: 'Bearer another-access-token' },
+	});
+	assert.equal(unauthorized.status, 404);
+
+	const response = await fetch(`${baseUrl}/api/webrtc/sessions/${sessionId}`, {
+		method: 'DELETE',
+		headers: { Authorization: `Bearer ${signalingToken}` },
+	});
+	assert.equal(response.status, 200);
+	assert.deepEqual(await response.json(), { status: 'closed' });
+});
+
 test('unauthorized internal service requests are rejected', async () => {
 	const response = await postEvent(createEvent(), 'wrong-service-token'.padEnd(43, 'x'));
 
@@ -134,6 +188,7 @@ test('valid events are durably persisted before acknowledgement', async () => {
 		duplicate: false,
 	});
 	assert.deepEqual(auditJournal.query().items, [event]);
+	assert.deepEqual(publishedEventIds, [event.eventId]);
 });
 
 test('malformed events are rejected without persistence', async () => {
@@ -160,6 +215,7 @@ test('oversized internal event bodies are rejected', async () => {
 });
 
 test('duplicate deliveries are acknowledged without duplicate records', async () => {
+	const publishedBefore = publishedEventIds.length;
 	const event = createEvent();
 	const first = await postEvent(event);
 	const duplicate = await postEvent(event);
@@ -171,6 +227,7 @@ test('duplicate deliveries are acknowledged without duplicate records', async ()
 		eventId: event.eventId,
 		duplicate: true,
 	});
+	assert.equal(publishedEventIds.length, publishedBefore + 1);
 	assert.equal(auditJournal.query().total, 2);
 });
 

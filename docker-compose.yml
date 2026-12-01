@@ -58,10 +58,23 @@ services:
       - PORT=3001
       - LAB6_INTERNAL_TOKEN=${LAB6_INTERNAL_TOKEN:?LAB6_INTERNAL_TOKEN must be set in .env}
       - AUDIT_JOURNAL_PATH=/app/data/audit-events.ndjson
+      - JAVA_API_URL=${JAVA_API_URL:-http://backend:8080}
+      - WEBRTC_UDP_PORT_MIN=${WEBRTC_UDP_PORT_MIN:-56000}
+      - WEBRTC_UDP_PORT_MAX=${WEBRTC_UDP_PORT_MAX:-56010}
+      - WEBRTC_BIND_HOST=0.0.0.0
+      - WEBRTC_CANDIDATE_ADDRESS=${WEBRTC_CANDIDATE_ADDRESS:-}
+      - WEBRTC_MAX_SESSIONS=${WEBRTC_MAX_SESSIONS:-8}
+      - WEBRTC_SESSION_IDLE_TIMEOUT_MS=${WEBRTC_SESSION_IDLE_TIMEOUT_MS:-900000}
+      - WEBRTC_IDENTITY_REVALIDATION_MS=${WEBRTC_IDENTITY_REVALIDATION_MS:-30000}
+      - JAVA_API_TIMEOUT_MS=${JAVA_API_TIMEOUT_MS:-10000}
     expose:
       - "3001"
+    ports:
+      - "${WEBRTC_UDP_PORT_MIN:-56000}-${WEBRTC_UDP_PORT_MAX:-56010}:${WEBRTC_UDP_PORT_MIN:-56000}-${WEBRTC_UDP_PORT_MAX:-56010}/udp"
     volumes:
       - node-audit-data:/app/data
+    depends_on:
+      - backend
     restart: always
     healthcheck:
       test:
