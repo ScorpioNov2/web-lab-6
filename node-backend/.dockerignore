@@ -3,5 +3,7 @@
 .env.*
 !.env.example
 node_modules
+data
+*.ndjson
 coverage
 npm-debug.log*

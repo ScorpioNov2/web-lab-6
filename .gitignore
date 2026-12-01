@@ -23,6 +23,8 @@ steps.txt
 
 # Dependencies and generated build output
 node_modules/
+node-backend/data/
+node-backend/*.ndjson
 dist/
 build/
 target/
