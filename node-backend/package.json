@@ -9,9 +9,10 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test",
-    "test:webrtc": "node interop-browser.manual.js"
+    "test:webrtc": "node interop-browser.manual.js",
+    "test:webrtc:browser": "node webrtc-browser.manual.js"
   },
-  "devDependencies": {
+  "dependencies": {
     "werift": "^0.29.2"
   }
 }

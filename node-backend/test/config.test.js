@@ -5,14 +5,21 @@ import { DEFAULT_PORT, loadConfig } from '../src/config.js';
 const serviceToken = 'audit-test-token'.padEnd(43, 'x');
 
 test('defaults to port 3001, all interfaces, and the persistent journal path', () => {
-	assert.deepEqual(loadConfig({ LAB6_INTERNAL_TOKEN: serviceToken }), {
-		host: '0.0.0.0',
-		port: DEFAULT_PORT,
-		internalToken: serviceToken,
-		auditJournalPath: './data/audit-events.ndjson',
-		headersTimeoutMs: 10_000,
-		requestTimeoutMs: 15_000,
-	});
+	const config = loadConfig({ LAB6_INTERNAL_TOKEN: serviceToken });
+	assert.equal(config.host, '0.0.0.0');
+	assert.equal(config.port, DEFAULT_PORT);
+	assert.equal(config.internalToken, serviceToken);
+	assert.equal(config.auditJournalPath, './data/audit-events.ndjson');
+	assert.equal(config.javaApiUrl, 'http://backend:8080/');
+	assert.equal(config.icePortMin, 56_000);
+	assert.equal(config.icePortMax, 56_010);
+	assert.equal(config.webRtcMaxSessions, 8);
+	assert.equal(config.iceBindHost, '0.0.0.0');
+	assert.equal(config.iceCandidateAddress, undefined);
+	assert.equal(config.sessionIdleTimeoutMs, 900_000);
+	assert.equal(config.sessionIdentityCheckMs, 30_000);
+	assert.equal(config.headersTimeoutMs, 10_000);
+	assert.equal(config.requestTimeoutMs, 15_000);
 });
 
 test('accepts a valid configured port and journal path', () => {
@@ -40,4 +47,21 @@ test('requires a strong internal service token', () => {
 	assert.throws(() => loadConfig({ LAB6_INTERNAL_TOKEN: 'short' }), {
 		message: 'LAB6_INTERNAL_TOKEN must contain at least 32 bytes',
 	});
+});
+
+test('validates Java URL and ICE session capacity settings', () => {
+	assert.throws(() => loadConfig({
+		LAB6_INTERNAL_TOKEN: serviceToken,
+		JAVA_API_URL: 'https://user:password@example.test',
+	}), /JAVA_API_URL must be an HTTP\(S\) URL without credentials/);
+	assert.throws(() => loadConfig({
+		LAB6_INTERNAL_TOKEN: serviceToken,
+		WEBRTC_CANDIDATE_ADDRESS: 'hostname.example.test',
+	}), /WEBRTC_CANDIDATE_ADDRESS must be an IPv4 address/);
+	assert.throws(() => loadConfig({
+		LAB6_INTERNAL_TOKEN: serviceToken,
+		WEBRTC_UDP_PORT_MIN: '56000',
+		WEBRTC_UDP_PORT_MAX: '56002',
+		WEBRTC_MAX_SESSIONS: '4',
+	}), /WEBRTC_MAX_SESSIONS must be an integer between 1 and 3/);
 });
