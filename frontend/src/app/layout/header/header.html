@@ -4,6 +4,23 @@
 
 		<div class="header-auth" [class.header-auth-user]="auth.isLoggedIn()">
 			@if (auth.isLoggedIn()) {
+				@if (auth.role() === 'ADMIN') {
+					<span
+						class="webrtc-status"
+						[class.connected]="realtime.state() === 'connected'"
+						[class.reconnecting]="realtime.state() === 'reconnecting'"
+					>
+						@if (realtime.state() === 'connected') {
+							WebRTC подключён
+						} @else if (realtime.state() === 'connecting') {
+							Подключение...
+						} @else if (realtime.state() === 'reconnecting') {
+							Переподключение...
+						} @else {
+							Нет подключения
+						}
+					</span>
+				}
 				<a
 					class="btn btn-secondary btn-icon"
 					routerLink="/profile"

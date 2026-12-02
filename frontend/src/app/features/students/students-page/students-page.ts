@@ -54,6 +54,7 @@ import { StudentModal, StudentModalState } from '../student-modal/student-modal'
 import { StudentTable } from '../student-table/student-table';
 import { STUDENTS_CACHE_PREFIX, StudentApi } from '../student.api';
 import { Student } from '../student.model';
+import { Lab6ToolMode, Lab6Tools } from '../lab6-tools/lab6-tools';
 
 /** Pause after the last keystroke before the search is sent. */
 const SEARCH_DEBOUNCE_MS = 1000;
@@ -68,7 +69,7 @@ export const AUTO_REFRESH_MS = 5000;
  */
 @Component({
 	selector: 'app-students-page',
-	imports: [RouterOutlet, StudentTable, Pagination, LoadingOverlay, ErrorState, StudentModal],
+	imports: [RouterOutlet, StudentTable, Pagination, LoadingOverlay, ErrorState, StudentModal, Lab6Tools],
 	templateUrl: './students-page.html',
 	styleUrl: './students-page.scss',
 	host: { '(document:click)': 'onDocumentClick($event)' },
@@ -108,12 +109,13 @@ export class StudentsPage {
 	protected readonly totalPages = computed(() => this.page()?.totalPages || 1);
 
 	/** ISU ID of the selected row */
-	protected readonly focusedIsuId = signal<number | null>(null);
+	protected readonly focusedIsuId = signal<string | null>(null);
 
 	/** The popup opened by the "Удаление" button (view popup with the confirmation already shown). */
 	protected readonly deleteState = signal<StudentModalState | null>(null);
 
 	private readonly tableContainer = viewChild.required<ElementRef<HTMLElement>>('tableContainer');
+	private readonly lab6Tools = viewChild.required<Lab6Tools>(Lab6Tools);
 	private readonly search$ = new Subject<string>();
 
 	constructor() {
@@ -188,6 +190,10 @@ export class StudentsPage {
 		void this.router.navigate(['/students', 'new'], { queryParamsHandling: 'preserve' });
 	}
 
+	protected openLab6(mode: Lab6ToolMode): void {
+		this.lab6Tools().open(mode);
+	}
+
 	protected editSelected(): void {
 		const isuId = this.focusedIsuId();
 		if (isuId !== null) this.openEdit(isuId);
@@ -220,16 +226,16 @@ export class StudentsPage {
 		void this.navigate({ pageNumber });
 	}
 
-	protected prefetch(isuId: number): void {
+	protected prefetch(isuId: string): void {
 		this.api.prefetch(isuId);
 	}
 
 	/** Double click on a row: open the read-only popup (the /students/:id route). */
-	protected openDetails(isuId: number): void {
+	protected openDetails(isuId: string): void {
 		void this.router.navigate(['/students', isuId], { queryParamsHandling: 'preserve' });
 	}
 
-	private openEdit(isuId: number): void {
+	private openEdit(isuId: string): void {
 		void this.router.navigate(['/students', isuId, 'edit'], {
 			queryParamsHandling: 'preserve',
 		});
@@ -249,12 +255,12 @@ export class StudentsPage {
 	}
 
 	/** "Обновить" inside the delete popup: continue on the edit route. */
-	protected editFromDeletePopup(isuId: number): void {
+	protected editFromDeletePopup(isuId: string): void {
 		this.deleteState.set(null);
 		this.openEdit(isuId);
 	}
 
-	protected async deleteStudent(isuId: number): Promise<void> {
+	protected async deleteStudent(isuId: string): Promise<void> {
 		this.deleteState.set(null); // the popup closes right away
 		try {
 			await firstValueFrom(this.api.delete(isuId));

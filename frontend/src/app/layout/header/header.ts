@@ -4,6 +4,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ROLE_LABELS } from '../../core/auth/roles';
 import { AuthModalMode, AuthModalService } from '../../features/auth/auth-modal.service';
 import { AlertService } from '../../shared/ui/alert/alert.service';
+import { WebRtcService } from '../../core/webrtc/webrtc.service';
 
 /** Top bar: title, the profile icon and the login / registration / logout buttons. */
 @Component({
@@ -17,6 +18,7 @@ export class Header {
 	private readonly authModal = inject(AuthModalService);
 	private readonly alert = inject(AlertService);
 	private readonly router = inject(Router);
+	protected readonly realtime = inject(WebRtcService);
 
 	/** Tooltip of the profile icon: who is signed in. */
 	protected readonly profileTitle = computed(() => {

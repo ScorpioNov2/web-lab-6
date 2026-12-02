@@ -17,7 +17,7 @@ export interface StudentModalState {
 export type StudentSaveEvent =
 	| { mode: 'add'; data: StudentPayload }
 	/** `isuId` is the CURRENT ISU ID of the student; `data.isuId` may carry a new one. */
-	| { mode: 'edit'; isuId: number; data: StudentPayload };
+	| { mode: 'edit'; isuId: string; data: StudentPayload };
 
 /** <input type="date"> accepts only "YYYY-MM-DD", while Student.settlementTerm is a Date object */
 export const toDateInputValue = (date: Date | null | undefined): string =>
@@ -37,11 +37,11 @@ export class StudentModal {
 
 	readonly closed = output<void>();
 	readonly save = output<StudentSaveEvent>();
-	readonly remove = output<number>();
+	readonly remove = output<string>();
 	/** "Обновить" in view mode */
-	readonly switchToEdit = output<number>();
+	readonly switchToEdit = output<string>();
 	/** "Отмена" in edit mode: back to the read-only view */
-	readonly cancelEdit = output<number>();
+	readonly cancelEdit = output<string>();
 
 	private readonly alert = inject(AlertService);
 
@@ -72,7 +72,7 @@ export class StudentModal {
 		return new FormGroup({
 			fullName: text(student?.fullName ?? ''),
 			groupName: text(student?.groupName ?? ''),
-			isuId: numeric(student?.isuId),
+			isuId: text(typeof student?.isuId === 'string' ? student.isuId : String(student?.isuId ?? '')),
 			dormitoryNumber: numeric(student?.dormitoryNumber),
 			roomNumber: text(student?.roomNumber ?? ''),
 			settlementTerm: text(toDateInputValue(student?.settlementTerm)),
@@ -92,7 +92,7 @@ export class StudentModal {
 		const data: StudentPayload = {
 			fullName: value.fullName,
 			groupName: value.groupName,
-			isuId: Number(value.isuId),
+			isuId: String(value.isuId).trim(),
 			dormitoryNumber: Number(value.dormitoryNumber),
 			roomNumber: value.roomNumber,
 			settlementTerm: value.settlementTerm,

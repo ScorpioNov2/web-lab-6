@@ -4,7 +4,7 @@ import { asBoolean, asDate, asNumber, asString } from '../../core/models/coerce'
 export interface Student {
 	fullName: string;
 	groupName: string;
-	isuId: number; // int64, the only identifier of a student
+	isuId: string; // Exact decimal int64 identifier
 	dormitoryNumber: number; // int32
 	roomNumber: string;
 	settlementTerm: Date | null; // cast to Date for intuitive frontend display
@@ -20,7 +20,7 @@ export function toStudent(dto: StudentDto): Student {
 	return {
 		fullName: asString(dto.fullName),
 		groupName: asString(dto.groupName),
-		isuId: asNumber(dto.isuId),
+		isuId: asString(dto.isuId),
 		dormitoryNumber: asNumber(dto.dormitoryNumber),
 		roomNumber: asString(dto.roomNumber),
 		settlementTerm: asDate(dto.settlementTerm),
@@ -44,7 +44,7 @@ export function toStudent(dto: StudentDto): Student {
 export interface StudentPayload {
 	fullName: string;
 	groupName: string;
-	isuId: number;
+	isuId: string;
 	dormitoryNumber: number;
 	roomNumber: string;
 	settlementTerm: string;
@@ -57,7 +57,7 @@ export interface StudentSearchRequest {
 	search?: string; // [0, 255] characters
 	fullName?: string; // [0, 255] characters
 	groupName?: string; // [0, 100] characters
-	isuId?: number | null; // > 0, int64
+	isuId?: string | null; // > 0, int64 decimal
 	dormitoryNumber?: number | null; // ≥ 1, int32
 	foreigner?: boolean | null;
 	page?: number; // Default: 0

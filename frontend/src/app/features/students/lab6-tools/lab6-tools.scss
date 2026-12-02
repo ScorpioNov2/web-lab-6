@@ -1,0 +1,48 @@
+.lab6-audit-filter {
+	display: flex;
+	gap: 12px;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-bottom: 16px;
+
+	label {
+		display: grid;
+		gap: 4px;
+	}
+
+	select,
+	input {
+		min-width: 180px;
+		padding: 8px;
+	}
+}
+
+.lab6-audit-list {
+	max-height: 420px;
+	overflow: auto;
+	display: grid;
+	gap: 10px;
+}
+
+.lab6-audit-item {
+	display: grid;
+	gap: 4px;
+	padding: 10px;
+	border: 1px solid var(--color-border-main);
+	border-radius: 6px;
+
+	span {
+		font-size: 13px;
+	}
+
+	pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		margin: 4px 0 0;
+		font-size: 12px;
+	}
+}
+
+.lab6-page-info {
+	margin: 0 auto;
+}

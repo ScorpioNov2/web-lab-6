@@ -64,7 +64,7 @@ export class StudentEditRoute {
 	}
 
 	/** "Отмена" in the edit form: back to the read-only view. */
-	protected backToView(isuId: number): void {
+	protected backToView(isuId: string): void {
 		void this.router.navigate(['/students', isuId], { queryParamsHandling: 'preserve' });
 	}
 

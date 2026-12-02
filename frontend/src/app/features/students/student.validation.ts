@@ -12,7 +12,8 @@ export function validateStudentForm(form: StudentPayload): ValidationResult {
 		errors.push('Название группы/класса не должно быть пустым!');
 	}
 
-	if (!form.isuId || isNaN(form.isuId) || form.isuId <= 0) {
+	if (!/^[1-9]\d*$/.test(form.isuId)
+		|| (() => { try { return BigInt(form.isuId) > 9_223_372_036_854_775_807n; } catch { return true; } })()) {
 		errors.push('Номер ISU ID должен быть корректным числом!');
 	}
 

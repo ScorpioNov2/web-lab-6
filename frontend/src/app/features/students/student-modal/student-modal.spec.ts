@@ -11,7 +11,7 @@ import {
 const ivan: Student = {
 	fullName: 'Иван Петров',
 	groupName: 'K3101',
-	isuId: 5,
+	isuId: '5',
 	dormitoryNumber: 3,
 	roomNumber: '305',
 	settlementTerm: new Date('2026-09-01'),
@@ -27,9 +27,9 @@ describe('StudentModal', () => {
 		const events = {
 			closed: vi.fn(),
 			save: vi.fn<(event: StudentSaveEvent) => void>(),
-			remove: vi.fn<(isuId: number) => void>(),
-			switchToEdit: vi.fn<(isuId: number) => void>(),
-			cancelEdit: vi.fn<(isuId: number) => void>(),
+			remove: vi.fn<(isuId: string) => void>(),
+			switchToEdit: vi.fn<(isuId: string) => void>(),
+			cancelEdit: vi.fn<(isuId: string) => void>(),
 		};
 		fixture.componentInstance.closed.subscribe(events.closed);
 		fixture.componentInstance.save.subscribe(events.save);
@@ -68,7 +68,7 @@ describe('StudentModal', () => {
 
 		expect(footerButtons().map((b) => b.textContent?.trim())).toEqual(['Обновить', 'Удалить']);
 		button('Обновить').click();
-		expect(events.switchToEdit).toHaveBeenCalledWith(5);
+		expect(events.switchToEdit).toHaveBeenCalledWith('5');
 	});
 
 	it('view: asks for confirmation before deleting', () => {
@@ -91,7 +91,7 @@ describe('StudentModal', () => {
 		button('Удалить').click();
 		fixture.detectChanges();
 		root.querySelector<HTMLButtonElement>('.modal-overlay-nested .btn-danger')!.click();
-		expect(events.remove).toHaveBeenCalledExactlyOnceWith(5);
+		expect(events.remove).toHaveBeenCalledExactlyOnceWith('5');
 	});
 
 	it('view: can open straight on the confirmation (delete from the toolbar)', () => {
@@ -133,11 +133,11 @@ describe('StudentModal', () => {
 		button('Сохранить').click();
 		expect(events.save).toHaveBeenCalledExactlyOnceWith({
 			mode: 'edit',
-			isuId: 5,
+			isuId: '5',
 			data: {
 				fullName: 'Пётр Иванов',
 				groupName: 'K3101',
-				isuId: 6,
+				isuId: '6',
 				dormitoryNumber: 3,
 				roomNumber: '305',
 				settlementTerm: '2026-09-01',
@@ -150,7 +150,7 @@ describe('StudentModal', () => {
 	it('edit: Отмена goes back to the view', () => {
 		const { button, events } = setup({ mode: 'edit', student: ivan });
 		button('Отмена').click();
-		expect(events.cancelEdit).toHaveBeenCalledWith(5);
+		expect(events.cancelEdit).toHaveBeenCalledWith('5');
 	});
 
 	it('does not submit invalid data and shows the first problem instead', () => {
@@ -205,7 +205,7 @@ describe('StudentModal', () => {
 			data: {
 				fullName: 'Анна Смирнова',
 				groupName: 'M3302',
-				isuId: 777,
+				isuId: '777',
 				dormitoryNumber: 2,
 				roomNumber: '12',
 				settlementTerm: '2026-10-01',
