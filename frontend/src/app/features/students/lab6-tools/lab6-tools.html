@@ -47,6 +47,13 @@
 			<input type="file" accept=".csv,text/csv" [disabled]="busy()" (change)="onImportFile($event)" />
 			@if (importProgress()) { <p>{{ importProgress() }}</p> }
 			@if (importResult()) { <p>{{ importResult() }}</p> }
+			@if (importErrors().length > 0) {
+				<ul>
+					@for (error of importErrors(); track $index) {
+						<li>{{ error }}</li>
+					}
+				</ul>
+			}
 			<ng-container ngProjectAs="[modal-footer]">
 				<button type="button" class="btn btn-danger" [disabled]="!busy()" (click)="cancelImport()">Отмена передачи</button>
 			</ng-container>

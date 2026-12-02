@@ -27,11 +27,11 @@ export interface AuditQueryResult {
 
 export interface CsvImportResult {
 	created: number;
-	duplicate: number;
-	invalid: number;
 	failed: number;
-	indeterminate: number;
-	errors: { row: number; studentId?: string; code: string; message: string }[];
+	errors: { rowNumber: number; code?: string; message: string; statusCode?: number }[];
+	errorsTruncated: boolean;
+	cancelled: boolean;
+	fatalError: { rowNumber: number; message: string } | null;
 }
 
 interface PendingRequest {
@@ -86,7 +86,7 @@ export class WebRtcService {
 			const token = this.storage.getAccessToken();
 			if (role !== 'ADMIN' || !token) {
 				this.reconnectWanted = false;
-				this.closeSession(false);
+				this.closeSession();
 				return;
 			}
 			this.reconnectWanted = true;
@@ -156,12 +156,12 @@ export class WebRtcService {
 				onProgress?.({ bytesRead, bytesTotal: file.size, rowsSeen: sequence });
 			}
 
-			const resultPromise = this.waitForResponse<CsvImportResult>(
+			const resultPromise = this.waitForResponse<{ result: CsvImportResult }>(
 				startId,
 				(message) => message.type === 'csv.import.result',
 			);
 			this.channel.send(JSON.stringify({ type: 'csv.import.end', id: startId, sequence }));
-			const result = await resultPromise;
+			const result = (await resultPromise).result;
 			this.cache.invalidate('students:');
 			return result;
 		} finally {
@@ -460,8 +460,8 @@ export class WebRtcService {
 		});
 		this.pending.clear();
 		if (refreshFreeCleanup && this.sessionId) {
-			const token = this.storage.getAccessToken();
-			if (token && !isAccessTokenExpired(token)) {
+			const token = this.accessToken ?? this.storage.getAccessToken();
+			if (token) {
 				void fetch(`/api/webrtc/sessions/${this.sessionId}`, {
 					method: 'DELETE',
 					headers: { Authorization: `Bearer ${token}` },
@@ -470,6 +470,7 @@ export class WebRtcService {
 			}
 		}
 		this.sessionId = null;
+		this.accessToken = null;
 		this.channel?.close();
 		this.peer?.close();
 		this.channel = null;

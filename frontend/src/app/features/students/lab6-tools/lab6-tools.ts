@@ -28,11 +28,17 @@ export class Lab6Tools {
 	readonly studentId = signal('');
 	readonly importProgress = signal('');
 	readonly importResult = signal('');
+	readonly importErrors = signal<string[]>([]);
 	readonly exportProgress = signal('');
 
 	open(mode: Lab6ToolMode): void {
 		this.mode.set(mode);
 		if (mode === 'audit') void this.loadAudit();
+		if (mode === 'import') {
+			this.importProgress.set('');
+			this.importResult.set('');
+			this.importErrors.set([]);
+		}
 	}
 
 	close(): void {
@@ -93,6 +99,7 @@ export class Lab6Tools {
 		const input = event.target as HTMLInputElement;
 		const file = input.files?.item(0);
 		if (!file) return;
+		input.value = '';
 		if (!/\.csv$/i.test(file.name)) {
 			this.alerts.error('Выберите файл с расширением .csv.');
 			return;
@@ -103,12 +110,28 @@ export class Lab6Tools {
 		}
 		this.busy.set(true);
 		this.importProgress.set('Передача...');
+		this.importResult.set('');
+		this.importErrors.set([]);
 		try {
 			const result = await this.realtime.importCsv(file, (progress) => {
 				this.importProgress.set(`${progress.bytesRead} / ${progress.bytesTotal} байт`);
 			});
-			this.importResult.set(
-				`Создано: ${result.created}; дубликатов: ${result.duplicate}; некорректно: ${result.invalid}; ошибок: ${result.failed}; неопределено: ${result.indeterminate}`,
+			const conflicts = result.errors.filter((error) => error.code === 'STUDENT_CONFLICT').length;
+			const summary = [
+				`Создано: ${result.created}`,
+				`ошибок: ${result.failed}`,
+				`конфликтов в отчёте: ${conflicts}`,
+			];
+			if (result.cancelled) summary.push('импорт отменён');
+			if (result.errorsTruncated) summary.push('список ошибок сокращён');
+			if (result.fatalError) {
+				summary.push(`ошибка CSV в строке ${result.fatalError.rowNumber}: ${result.fatalError.message}`);
+			}
+			this.importResult.set(summary.join('; '));
+			this.importErrors.set(
+				result.errors.map((error) =>
+					`Строка ${error.rowNumber}${error.code ? ` (${error.code})` : ''}: ${error.message}`,
+				),
 			);
 		} catch (error) {
 			this.alerts.error(error instanceof Error ? error.message : 'Импорт CSV не выполнен.');

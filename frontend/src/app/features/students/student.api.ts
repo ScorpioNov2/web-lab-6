@@ -9,6 +9,7 @@ import {
 	StudentDto,
 	StudentPayload,
 	StudentSearchRequest,
+	parseStudentJson,
 	toStudent,
 } from './student.model';
 
@@ -73,7 +74,10 @@ export class StudentApi {
 		return this.cache
 			.get(
 				`${STUDENTS_CACHE_PREFIX}list?${params.toString()}`,
-				() => this.http.get<PagedResponseDto<StudentDto>>(this.url, { params }),
+				() =>
+					this.http
+						.get(this.url, { params, responseType: 'text' })
+						.pipe(map((json) => parseStudentJson<PagedResponseDto<StudentDto>>(json))),
 				options,
 			)
 			.pipe(map((dto) => toPagedResponse(dto, toStudent)));
@@ -84,7 +88,10 @@ export class StudentApi {
 		return this.cache
 			.get(
 				`${STUDENTS_CACHE_PREFIX}item:${isuId}`,
-				() => this.http.get<StudentDto>(`${this.url}/${isuId}`),
+				() =>
+					this.http
+						.get(`${this.url}/${isuId}`, { responseType: 'text' })
+						.pipe(map((json) => parseStudentJson<StudentDto>(json))),
 				options,
 			)
 			.pipe(map(toStudent));
@@ -98,7 +105,8 @@ export class StudentApi {
 	/** Создать нового студента (POST) */
 	create(data: StudentPayload): Observable<Student> {
 		return this.http
-			.post<StudentDto>(this.url, toPayload(data))
+			.post(this.url, toPayload(data), { responseType: 'text' })
+			.pipe(map((json) => parseStudentJson<StudentDto>(json)))
 			.pipe(this.invalidateStudents(), map(toStudent));
 	}
 
@@ -108,7 +116,8 @@ export class StudentApi {
 	 */
 	update(isuId: string, data: StudentPayload): Observable<Student> {
 		return this.http
-			.patch<StudentDto>(`${this.url}/${isuId}`, toPayload(data))
+			.patch(`${this.url}/${isuId}`, toPayload(data), { responseType: 'text' })
+			.pipe(map((json) => parseStudentJson<StudentDto>(json)))
 			.pipe(this.invalidateStudents(), map(toStudent));
 	}
 

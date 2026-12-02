@@ -16,6 +16,52 @@ export interface Student {
 /** Raw shape as it arrives from the backend (every field may be missing). */
 export type StudentDto = Partial<Record<keyof Student, unknown>>;
 
+export function parseStudentJson<T>(json: string): T {
+	const output: string[] = [];
+	let index = 0;
+
+	while (index < json.length) {
+		if (json[index] !== '"') {
+			output.push(json[index]);
+			index += 1;
+			continue;
+		}
+
+		const start = index;
+		index += 1;
+		while (index < json.length) {
+			if (json[index] === '\\') {
+				index += 2;
+				continue;
+			}
+			if (json[index] === '"') {
+				index += 1;
+				break;
+			}
+			index += 1;
+		}
+
+		const token = json.slice(start, index);
+		let valueStart = index;
+		while (/\s/.test(json[valueStart] ?? '')) valueStart += 1;
+
+		if (JSON.parse(token) === 'isuId' && json[valueStart] === ':') {
+			valueStart += 1;
+			while (/\s/.test(json[valueStart] ?? '')) valueStart += 1;
+			const match = /^-?(?:0|[1-9]\d*)(?![\d.eE])/.exec(json.slice(valueStart));
+			if (match) {
+				output.push(json.slice(start, valueStart), JSON.stringify(match[0]));
+				index = valueStart + match[0].length;
+				continue;
+			}
+		}
+
+		output.push(token);
+	}
+
+	return JSON.parse(output.join(''));
+}
+
 export function toStudent(dto: StudentDto): Student {
 	return {
 		fullName: asString(dto.fullName),
