@@ -1,94 +1,112 @@
-# lab-web-5
+# Lab 6 — Student Management System
 
-**Student Management System** — современное веб-приложение на базе метафреймворка **AnalogJS** (для Angular) для управления записями студентов через внешний Java REST API. Проект представляет собой миграцию SPA-приложения из лабораторной работы №4 на архитектуру с поддержкой серверного рендеринга (SSR), файловой маршрутизации и кеширования данных.
+This repository contains the **Lab 6 Student Management System — WebRTC variant**, preserving the working Lab 5 student frontend and backend functionality.
 
-# Student Management System - Frontend
+## Team
 
-Student Management  
-Web programming project for managing student records.
-
-## 👥 Team
 * **DAO MANH DUONG**
 * **CHU NGOC TRUONG**
 
-## 🛠️ Project Variant
-* **Meta-framework:** AnalogJS (Angular + Vite + Nitro SSR)
-* **State Management:** Angular Signals / NgRx & RxJS
-* **Rendering & Routing:** Server-Side Rendering (SSR), File-based Routing, Middleware
+## Architecture
 
----
+### Angular/AnalogJS frontend
 
-## 📝 Лабораторная работа №5. Frontend на метафреймворке
+The browser application uses Angular, AnalogJS, RxJS and server-side rendering. It provides JWT login and registration, protected student routes, SSR, dynamic student pages, CRUD UI, audit display, CSV import/export controls, WebRTC signaling, DataChannels and real-time student notifications.
 
-Перенести frontend системы управления студентами из лабораторной работы №4 на метафреймворк в соответствии с ранее выбранной технологией:
-* React — Next.js;
-* Vue — Nuxt;
-* Svelte — SvelteKit;
-* Angular — AnalogJS.
+### Java backend
 
-**Приложение должно сохранить основную функциональность лабораторной работы №4:**
-* авторизация и регистрация пользователей с использованием JWT;
-* просмотр списка студентов;
-* поиск, фильтрация, сортировка и пагинация;
-* добавление, редактирование и удаление студентов;
-* разграничение доступа по ролям;
-* просмотр профиля пользователя.
+Java 21 and Spring Boot own authentication and authorization, JWT issuance and refresh, business validation, student database operations and SQLite persistence. The backend uses jOOQ and Flyway.
 
-**Дополнительно необходимо реализовать возможности метафреймворка:**
-* серверный рендеринг (SSR);
-* динамические маршруты, включая страницу студента `/students/[id]`;
-* защиту маршрутов и перенаправление неавторизованных пользователей с помощью middleware;
-* обработку состояний загрузки, ошибок и страницу 404;
-* кеширование данных с обновлением после изменений.
+A Java transactional outbox stores committed student mutation events alongside successful `STUDENT_CREATED`, `STUDENT_UPDATED` and `STUDENT_DELETED` transactions. The outbox dispatcher reads bounded batches, sends events to Node.js and retries failed deliveries with backoff. Node.js acknowledgement durably marks an event as delivered. Repeated delivery uses the same event ID, enabling deduplication after restarts or network interruptions.
 
-**Требования:**
-* Frontend должен взаимодействовать с Java-backend из лабораторной работы №3.
-* Бизнес-логика, авторизация и работа с базой данных остаются на Java-backend.
-* Серверные возможности метафреймворка используются только для реализации frontend-функциональности (SSR, маршрутизация, middleware и получение данных).
-* Приложение должно сохранить адаптивность интерфейса.
-* Приложение должно быть контейнеризировано с использованием Docker.
+### Native Node.js backend
 
----
+The native Node.js HTTP service uses Werift for WebRTC and DataChannel transport. It owns the persistent audit journal, validates and deduplicates internal Java events, streams CSV import/export operations and sends real-time student notifications to authorized ADMIN sessions.
 
-## Вопросы:
+Accepted audit events are appended asynchronously to an NDJSON journal in the dedicated Docker volume. Node.js reconstructs deduplication state at startup and never truncates the journal during normal startup. It does not receive or use the JWT signing secret.
 
-1. Метафреймворки: Next.js, Nuxt, SvelteKit, AnalogJS. Назначение и отличия от обычных frontend-фреймворков.
-2. Ограничения SPA. Клиентский и серверный рендеринг: CSR и SSR.
-3. Стратегии рендеринга: CSR, SSR, SSG, ISR. Преимущества, недостатки и сценарии применения.
-4. Гибридный рендеринг. Совмещение серверного и клиентского рендеринга.
-5. Hydration. Назначение, принцип работы и проблема Hydration Mismatch.
-6. Streaming SSR. Потоковая передача HTML и постепенная загрузка содержимого.
-7. Серверные и клиентские компоненты. Особенности выполнения кода в разных окружениях.
-8. Файловая маршрутизация. Динамические маршруты, вложенные страницы и Layouts.
-9. Клиентская навигация и Prefetching. Предварительная загрузка страниц и ресурсов.
-10. Серверная загрузка данных. Взаимодействие метафреймворка с внешним REST API.
-11. Последовательная и параллельная загрузка данных. Проблема Request Waterfall.
-12. Кеширование данных. Cache Hit, Cache Miss и основные стратегии кеширования.
-13. Revalidation и инвалидация кеша. Обновление данных по времени и по событию.
-14. Middleware и защищённые маршруты. Перенаправление пользователей и проверка доступа.
-15. Обработка состояний приложения. Loading, Error, Not Found и HTTP-статусы.
+### CSV consistency
 
----
+CSV import is insert-only: duplicate student ISU IDs are reported as conflicts and no existing record is overwritten. CSV export uses server-side revision metadata and detects concurrent export conflicts rather than downloading inconsistent revisions.
 
-## Основные возможности
+### HTTP routing and WebRTC transport
 
-* **Авторизация и безопасность:** регистрация и аутентификация пользователей на базе JWT, защита маршрутов и перенаправление неавторизованных пользователей с помощью **Middleware**, разграничение прав доступа по ролям.
-* **Управление студентами (CRUD):** просмотр общего списка, добавление, редактирование и удаление записей без полной перезагрузки интерфейса.
-* **Динамическая маршрутизация:** детальная страница каждого студента по маршруту `/students/[id]`.
-* **Работа со списками:** поиск, фильтрация, сортировка и пагинация данных.
-* **Профиль пользователя:** просмотр информации о текущем авторизованном пользователе.
+Nginx publishes the application frontend and routes:
 
-## Архитектурные особенности (AnalogJS)
+* `/` to the Angular/AnalogJS SSR service;
+* `/api/` to Spring Boot;
+* `/api/webrtc/sessions*` to native Node.js signaling.
 
-* **Серверный рендеринг (SSR):** улучшение скорости первоначальной загрузки страниц и SEO-оптимизация при сохранении реактивности клиента (Hydration).
-* **Файловая маршрутизация:** автоматическое построение роутинга и вложенных макетов (Layouts) на основе структуры директорий.
-* **Кеширование и инвалидация данных:** оптимизация запросов к REST API с автоматическим обновлением кеша после создания, изменения или удаления записей.
-* **Обработка состояний:** встроенная обработка состояний загрузки (Loading), перехват ошибок (Error) и кастомная страница `404 Not Found`.
+Node.js HTTP signaling remains on the private Docker network. Browser ICE, DTLS and SCTP traffic uses separate UDP transport on ports `56000-56010`; Nginx does not carry UDP WebRTC traffic.
 
-## Технологический стек
+## Docker Compose startup
 
-* **Фреймворк / Метафреймворк:** Angular, AnalogJS (Vite, Nitro)
-* **Реактивность и состояние:** RxJS, Angular Signals / NgRx
-* **Взаимодействие с API:** REST API (интеграция с Java-backend из ЛР №3)
-* **Стилизация:** адаптивная верстка (CSS / SCSS / Tailwind CSS)
-* **Инфраструктура и деплой:** Docker, Docker Compose
+Copy the safe example environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set the required local values in `.env`, then start the complete local deployment:
+
+```powershell
+docker compose up -d --build
+```
+
+The application is available through the configured frontend port, normally `http://localhost:80`. Docker Compose and Nginx configuration can be validated without rebuilding:
+
+```powershell
+docker compose config --quiet
+docker compose exec nginx nginx -t
+```
+
+Stop the services while preserving named volumes:
+
+```powershell
+docker compose down
+```
+
+## Environment variables
+
+Required variables include:
+
+* `JWT_SECRET`: a locally generated application JWT signing secret;
+* `LAB6_INTERNAL_TOKEN`: a strong shared Java-to-Node audit authentication token;
+* `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FULL_NAME`: initial administrator configuration;
+* `WEBRTC_CANDIDATE_ADDRESS`: a host-reachable IPv4 address advertised to browsers;
+* `FRONTEND_PORT` and `BACKEND_PORT`;
+* `WEBRTC_UDP_PORT_MIN`, `WEBRTC_UDP_PORT_MAX`;
+* `LAB6_AUDIT_NODE_URL` and `LAB6_AUDIT_DELIVERY_*` delivery settings;
+* `JAVA_API_URL` and `JAVA_API_TIMEOUT_MS`;
+* `WEBRTC_MAX_SESSIONS`, `WEBRTC_SESSION_IDLE_TIMEOUT_MS` and `WEBRTC_IDENTITY_REVALIDATION_MS`.
+
+`ADMIN_PASSWORD` must contain a BCrypt hash, not plaintext. Existing databases do not update an account that was already created when an environment variable changes. Generate test credentials only in isolated environments.
+
+Keep real secrets in local `.env` only. `.env.example` contains placeholders only.
+
+## WebRTC network configuration
+
+`WEBRTC_CANDIDATE_ADDRESS` must match an IPv4 address reachable from the browser host. On Windows, run:
+
+```powershell
+ipconfig
+```
+
+Select the Wi-Fi or Ethernet IPv4 address for the deployment host, set it in `.env`, and recreate only Node.js:
+
+```powershell
+docker compose up -d --force-recreate node-backend
+```
+
+The default UDP transport range is `56000-56010`. Keep the published range and firewall rules consistent. Local Docker-host connectivity has been verified. Internet/NAT traversal has not been verified and requires suitable STUN/TURN infrastructure.
+
+## Persistent volumes
+
+* `sqlite-data`: Java SQLite database;
+* `node-audit-data`: Node.js append-only NDJSON audit journal.
+
+Do not remove these volumes unless local data is intentionally being reset.
+
+## GitHub Pages
+
+GitHub Pages is a static frontend deployment. It can demonstrate the frontend build, but it is not a complete Lab 6 deployment. JWT authentication, Spring Boot, SQLite, Node.js audit storage, Nginx routing and UDP WebRTC require Docker Compose.

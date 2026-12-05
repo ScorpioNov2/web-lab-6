@@ -1,15 +1,55 @@
-# Node WebRTC transport
+# Native Node.js service
 
-The native HTTP service exposes `POST /api/webrtc/sessions` for complete SDP offers and `DELETE /api/webrtc/sessions/{sessionId}` for owner cleanup. Send offers after ICE gathering completes; candidate lines are required, but the optional `a=end-of-candidates` attribute is not. Signaling requires a Java access token; Node asks Java for the authoritative identity and permits only `ADMIN` sessions. It does not decode JWTs or receive the signing secret. Identities are revalidated every 30 seconds and before privileged operations and student-event notifications. Sessions expire after 15 minutes without client activity.
+This service is the native Node.js component of Lab 6. It provides WebRTC signaling and DataChannel operations through Werift, internal audit ingestion and a persistent append-only NDJSON journal.
 
-The browser creates an ordered, reliable `lab6` RTCDataChannel. Its JSON messages support bounded audit queries, sequential CSV import, cancellation, and staged CSV export. Import and export are limited to 10,000 rows and 32 MiB. CSV payloads use 6 KiB base64 chunks; the client acknowledges each import chunk, while the server applies DataChannel `bufferedAmount` backpressure for outgoing messages. Only one CSV operation may run per session. Persistent audit records remain inaccessible over public HTTP.
+## Nginx integration
+
+The Node.js HTTP process listens on port `3001` inside the Docker network. Nginx is the public HTTP gateway:
+
+* `POST /api/webrtc/sessions` is proxied to `node-backend:3001`;
+* `DELETE /api/webrtc/sessions/{sessionId}` is proxied to the same private service;
+* ordinary `/api/` requests are proxied to Java;
+* `/` is proxied to the Angular/AnalogJS SSR service.
+
+Node.js HTTP is not published to the host. Nginx does not proxy WebRTC ICE, DTLS or SCTP UDP traffic.
+
+The browser creates an ordered, reliable `lab6` RTCDataChannel after authenticated SDP signaling. Signaling requires a Java access token; Node.js asks Java for the authoritative identity and permits only `ADMIN` sessions. It does not decode JWTs or receive the JWT signing secret.
+
+Identity is revalidated periodically and before privileged operations and notifications. Sessions expire after 15 minutes without client activity.
+
+The DataChannel protocol supports bounded audit pagination and filtering, sequential CSV import with cancellation and staged CSV export with revision consistency. Import and export are limited to 10,000 rows and 32 MiB. CSV payloads use 6 KiB base64 chunks. The client acknowledges each import chunk, and the server applies DataChannel `bufferedAmount` backpressure for outgoing messages. Only one CSV operation may run per session.
+
+## Audit journal
+
+Java writes student mutation events to a transactional SQLite outbox and delivers them to `POST /internal/audit/events`. The Node.js endpoint:
+
+* authenticates the dedicated internal token;
+* validates event schema and supported event types;
+* appends accepted events asynchronously to `AUDIT_JOURNAL_PATH`;
+* acknowledges persistence only after a durable append;
+* deduplicates events by event ID;
+* reconstructs deduplication state after restart.
+
+Malformed or incomplete journal records are handled safely without truncating existing data during normal startup. Audit records remain inaccessible over the public HTTP API.
 
 ## ICE and Docker networking
 
-The default ICE UDP range is `56000-56010`; `WEBRTC_MAX_SESSIONS` defaults to 8 and cannot exceed the configured range capacity (11 ports by default). Data-channel-only peers use a bundled ICE transport. Compose publishes only this UDP range; it does not publish Node's HTTP port. HTTP signaling must be routed to Node by the later reverse-proxy integration.
+The default ICE UDP range is `56000-56010`. `WEBRTC_MAX_SESSIONS` defaults to 8 and cannot exceed the configured UDP range capacity.
 
-Set `WEBRTC_CANDIDATE_ADDRESS` to an IPv4 address reachable by browsers. For a browser on the Docker host's LAN, this is typically the host's LAN address. Node binds to `0.0.0.0` in the container and gathers that advertised address through the published UDP range. The default configuration has no STUN or TURN service; Docker bridge candidates alone are not reachable from browsers outside the bridge. Nginx HTTP proxying does not forward ICE, DTLS, or SCTP traffic. Networks behind NAT or restrictive firewalls require a separately configured TURN service.
+Set `WEBRTC_CANDIDATE_ADDRESS` to an IPv4 address reachable by browsers. For a browser on the Docker host LAN, this is typically the host LAN address. On Windows, obtain it with `ipconfig`, update `.env`, and recreate only Node.js:
+
+```powershell
+docker compose up -d --force-recreate node-backend
+```
+
+Node.js binds to `0.0.0.0` and advertises the configured host address through the published UDP range. The default configuration has no STUN or TURN service. Docker bridge candidates are not necessarily reachable outside the bridge, and networks behind NAT or restrictive firewalls require separately configured TURN infrastructure.
+
+## Docker integration
+
+Compose publishes only UDP ports `56000-56010` for WebRTC. It does not publish Node.js port `3001` or expose `/internal/audit/events` to the host.
+
+The Node.js audit journal is stored in the dedicated `node-audit-data` volume at `AUDIT_JOURNAL_PATH=/app/data/audit-events.ndjson`.
 
 ## Verification
 
-`npm test` includes real Werift peer-to-peer tests for authorization, DataChannel operations, notifications, cleanup, and capacity. `npm run test:webrtc:browser` starts a loopback-only browser harness for an isolated Java/Node deployment. Supply temporary isolated test credentials and service configuration through environment variables; never point the harness at the persistent application database or audit volume.
+Use isolated test credentials and temporary volumes for Node.js tests. Do not target the persistent application SQLite database or audit journal. Local Werift peer-to-peer and Docker browser workflows have verified DataChannel transport and application operations.
