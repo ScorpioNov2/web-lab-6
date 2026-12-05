@@ -160,8 +160,11 @@ export class Lab6Tools {
 			const link = document.createElement('a');
 			link.href = url;
 			link.download = result.fileName;
+			link.style.display = 'none';
+			document.body.appendChild(link);
 			link.click();
-			URL.revokeObjectURL(url);
+			link.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 1_000);
 			this.exportProgress.set('Загрузка завершена.');
 		} catch (error) {
 			this.alerts.error(error instanceof Error ? error.message : 'Экспорт CSV не выполнен.');

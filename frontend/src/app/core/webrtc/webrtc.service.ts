@@ -72,6 +72,10 @@ export class WebRtcService {
 	private reconnectAttempt = 0;
 	private reconnectWanted = true;
 	private opening = false;
+	private connectGeneration = 0;
+	private connectionAbort: AbortController | null = null;
+	private peerConnectionListener: (() => void) | null = null;
+	private channelMessageListener: ((event: MessageEvent<string>) => void) | null = null;
 	private activeCsvOperation: 'import' | 'export' | null = null;
 	private activeOperationId: string | null = null;
 	private pending = new Map<string, PendingRequest>();
@@ -193,12 +197,19 @@ export class WebRtcService {
 			);
 			const chunks = new Map<number, Uint8Array>();
 			let bytesReceived = 0;
-			const complete = this.waitForResponse<DataChannelMessage & { chunks: number }>(
-				id,
-				(message) => message.type === 'csv.export.complete',
-			);
-
+			let receivedChunks: number | null = null;
 			const waitForChunks = new Promise<void>((resolve, reject) => {
+				let settled = false;
+				const cleanup = () => {
+					clearTimeout(timeout);
+					this.channel?.removeEventListener('message', listener);
+				};
+				const timeout = setTimeout(() => {
+					if (settled) return;
+					settled = true;
+					cleanup();
+					reject(new Error('Превышено время ожидания CSV export'));
+				}, 30_000);
 				const listener = (event: MessageEvent<string>) => {
 					const message = JSON.parse(event.data) as DataChannelMessage & {
 						progress?: { rowsExported: number };
@@ -209,21 +220,32 @@ export class WebRtcService {
 						onProgress?.(message.progress);
 					}
 					if (message.type === 'operation.error') {
-						this.channel?.removeEventListener('message', listener);
+						if (settled) return;
+						settled = true;
+						cleanup();
 						reject(new Error(message.message || message.code));
 						return;
 					}
 					if (message.type === 'csv.export.chunk') {
 						const sequence = message.sequence;
 						if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0) {
+							if (settled) return;
+							settled = true;
+							cleanup();
 							reject(new Error('Некорректная последовательность CSV chunks'));
 							return;
 						}
 						if (chunks.has(sequence)) {
+							if (settled) return;
+							settled = true;
+							cleanup();
 							reject(new Error('Повторяющийся CSV chunk'));
 							return;
 						}
 						if (typeof message.data !== 'string') {
+							if (settled) return;
+							settled = true;
+							cleanup();
 							reject(new Error('Некорректные данные CSV chunk'));
 							return;
 						}
@@ -231,21 +253,28 @@ export class WebRtcService {
 						chunks.set(sequence, bytes);
 						bytesReceived += bytes.byteLength;
 						if (bytesReceived > 32 * 1024 * 1024) {
+							if (settled) return;
+							settled = true;
+							cleanup();
 							reject(new Error('Экспорт CSV превышает 32 MiB'));
 						}
 					}
+					if (message.type === 'csv.export.complete'
+						&& typeof message.chunks === 'number'
+						&& Number.isSafeInteger(message.chunks)
+						&& message.chunks >= 0) {
+						settled = true;
+						receivedChunks = message.chunks;
+						cleanup();
+						resolve();
+					}
 				};
 				this.channel?.addEventListener('message', listener);
-				void complete.then(() => {
-					this.channel?.removeEventListener('message', listener);
-					resolve();
-				}).catch(reject);
 			});
 
-			const completion = await waitForChunks;
-			void completion;
+			await waitForChunks;
 			if (bytesReceived !== (ready.bytesWritten as number)) throw new Error('Размер CSV export не совпадает с метаданными');
-			if (chunks.size !== (await complete).chunks) throw new Error('CSV export получен неполностью');
+			if (receivedChunks === null || chunks.size !== receivedChunks) throw new Error('CSV export получен неполностью');
 
 			const ordered: Uint8Array[] = [];
 			for (let sequence = 0; sequence < chunks.size; sequence += 1) {
@@ -280,6 +309,8 @@ export class WebRtcService {
 			return this.connect();
 		}
 		this.opening = true;
+		const generation = ++this.connectGeneration;
+		this.connectionAbort = new AbortController();
 		this.clearReconnectTimer();
 		this.state.set(this.reconnectAttempt > 0 ? 'reconnecting' : 'connecting');
 		let peer: RTCPeerConnection | null = null;
@@ -288,17 +319,20 @@ export class WebRtcService {
 			const channel = peer.createDataChannel('lab6', { ordered: true });
 			this.peer = peer;
 			this.channel = channel;
-			peer.addEventListener('connectionstatechange', () => {
+			this.peerConnectionListener = () => {
 				if (peer?.connectionState === 'disconnected' || peer?.connectionState === 'failed'
 					|| peer?.connectionState === 'closed') {
 					if (this.reconnectWanted && this.auth.role() === 'ADMIN') this.scheduleReconnect();
 					this.state.set(this.reconnectWanted ? 'reconnecting' : 'disconnected');
 				}
-			});
-			channel.addEventListener('message', (event) => this.receive(event));
+			};
+			peer.addEventListener('connectionstatechange', this.peerConnectionListener);
+			this.channelMessageListener = (event) => this.receive(event);
+			channel.addEventListener('message', this.channelMessageListener);
 
 			await peer.setLocalDescription(await peer.createOffer());
 			await this.waitForIceGathering(peer);
+			if (generation !== this.connectGeneration) throw new Error('Сигналинг отменён');
 			const response = await fetch('/api/webrtc/sessions', {
 				method: 'POST',
 				headers: {
@@ -306,13 +340,25 @@ export class WebRtcService {
 					'Content-Type': 'application/json',
 				},
 				body: JSON.stringify(peer.localDescription),
-				signal: AbortSignal.timeout(15_000),
+				signal: AbortSignal.any([this.connectionAbort!.signal, AbortSignal.timeout(15_000)]),
 			});
+			if (generation !== this.connectGeneration) {
+				peer.close();
+				throw new Error('Сигналинг отменён');
+			}
 			if (!response.ok) throw new Error(`Сигналинг WebRTC завершился с HTTP ${response.status}`);
 			const answer = await response.json() as { sessionId: string; type: RTCSdpType; sdp: string };
+			if (generation !== this.connectGeneration) {
+				peer.close();
+				throw new Error('Сигналинг отменён');
+			}
 			this.sessionId = answer.sessionId;
 			await peer.setRemoteDescription(answer);
 			await this.waitForChannelOpen(channel);
+			if (generation !== this.connectGeneration) {
+				peer.close();
+				throw new Error('Сигналинг отменён');
+			}
 			this.reconnectAttempt = 0;
 			this.state.set('connected');
 			this.cache.invalidate('students:');
@@ -321,8 +367,9 @@ export class WebRtcService {
 			this.peer = null;
 			this.channel = null;
 			this.state.set(this.reconnectWanted ? 'reconnecting' : 'disconnected');
-			if (this.reconnectWanted) this.scheduleReconnect();
+			if (this.reconnectWanted && generation === this.connectGeneration) this.scheduleReconnect();
 		} finally {
+			if (generation === this.connectGeneration) this.connectionAbort = null;
 			this.opening = false;
 		}
 	}
@@ -398,14 +445,17 @@ export class WebRtcService {
 				} catch {
 					return;
 				}
-				if (message.id !== id || !predicate(message)) return;
+				if (message.id !== id) return;
+				if (message.type === 'operation.error') {
+					clearTimeout(timeout);
+					this.channel?.removeEventListener('message', listener);
+					reject(new Error(`${message.code}: ${message.message}`));
+					return;
+				}
+				if (!predicate(message)) return;
 				clearTimeout(timeout);
 				this.channel?.removeEventListener('message', listener);
-				if (message.type === 'operation.error') {
-					reject(new Error(`${message.code}: ${message.message}`));
-				} else {
-					resolve(message as T);
-				}
+				resolve(message as T);
 			};
 			this.channel?.addEventListener('message', listener);
 		});
@@ -414,27 +464,64 @@ export class WebRtcService {
 	private waitForIceGathering(peer: RTCPeerConnection): Promise<void> {
 		if (peer.iceGatheringState === 'complete') return Promise.resolve();
 		return new Promise((resolve, reject) => {
-			const timeout = setTimeout(() => reject(new Error('Превышено время сбора ICE-кандидатов')), 15_000);
-			const listener = () => {
-				if (peer.iceGatheringState !== 'complete') return;
+			let settled = false;
+			const timeout = setTimeout(() => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(new Error('Превышено время сбора ICE-кандидатов'));
+			}, 15_000);
+			const cleanup = () => {
 				clearTimeout(timeout);
 				peer.removeEventListener('icegatheringstatechange', listener);
+				peer.removeEventListener('connectionstatechange', connectionListener);
+			};
+			const listener = () => {
+				if (settled || peer.iceGatheringState !== 'complete') return;
+				settled = true;
+				cleanup();
 				resolve();
 			};
+			const connectionListener = () => {
+				if (settled || !['failed', 'closed'].includes(peer.connectionState)) return;
+				settled = true;
+				cleanup();
+				reject(new Error('WebRTC-соединение закрыто'));
+			};
 			peer.addEventListener('icegatheringstatechange', listener);
+			peer.addEventListener('connectionstatechange', connectionListener);
 		});
 	}
 
 	private waitForChannelOpen(channel: RTCDataChannel): Promise<void> {
 		if (channel.readyState === 'open') return Promise.resolve();
 		return new Promise((resolve, reject) => {
-			const timeout = setTimeout(() => reject(new Error('Превышено время открытия DataChannel')), 15_000);
-			const open = () => {
+			let settled = false;
+			const timeout = setTimeout(() => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(new Error('Превышено время открытия DataChannel'));
+			}, 15_000);
+			const cleanup = () => {
 				clearTimeout(timeout);
 				channel.removeEventListener('open', open);
+				channel.removeEventListener('close', closed);
+			};
+			const open = () => {
+				if (settled) return;
+				settled = true;
+				cleanup();
 				resolve();
 			};
+			const closed = () => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(new Error('WebRTC DataChannel закрыт'));
+			};
 			channel.addEventListener('open', open);
+			channel.addEventListener('close', closed);
 		});
 	}
 
@@ -454,11 +541,22 @@ export class WebRtcService {
 
 	closeSession(refreshFreeCleanup = true): void {
 		this.clearReconnectTimer();
+		this.connectGeneration += 1;
+		this.connectionAbort?.abort();
+		this.connectionAbort = null;
 		this.pending.forEach((pending) => {
 			clearTimeout(pending.timeout);
 			pending.reject(new Error('WebRTC-сессия закрыта'));
 		});
 		this.pending.clear();
+		if (this.peer && this.peerConnectionListener) {
+			this.peer.removeEventListener('connectionstatechange', this.peerConnectionListener);
+		}
+		if (this.channel && this.channelMessageListener) {
+			this.channel.removeEventListener('message', this.channelMessageListener);
+		}
+		this.peerConnectionListener = null;
+		this.channelMessageListener = null;
 		if (refreshFreeCleanup && this.sessionId) {
 			const token = this.accessToken ?? this.storage.getAccessToken();
 			if (token) {
