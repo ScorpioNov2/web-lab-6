@@ -55,6 +55,20 @@
 	display: block;
 }
 
+.webrtc-status {
+	margin-right: 10px;
+	font-size: 12px;
+	color: #b45309;
+
+	&.connected {
+		color: #15803d;
+	}
+
+	&.reconnecting {
+		color: #92400e;
+	}
+}
+
 /* RESPONSIVE TABLET */
 @media (max-width: 768px) {
 	.header-container {

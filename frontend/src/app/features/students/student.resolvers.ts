@@ -23,10 +23,14 @@ export const studentsResolver: ResolveFn<Loaded<PagedResponse<Student>>> = (rout
 	return toLoaded(inject(StudentApi).search(request)).pipe(setStatusOnError(setStatus));
 };
 
-/** Valid ISU ID: a positive integer that fits a JS number exactly. */
-export function parseIsuId(raw: string | null): number | null {
-	if (raw === null || !/^[1-9]\d{0,14}$/.test(raw)) return null;
-	return Number(raw);
+/** Valid ISU ID: a positive signed 64-bit decimal identifier. */
+export function parseIsuId(raw: string | null): string | null {
+	if (!raw || !/^[1-9]\d*$/.test(raw)) return null;
+	try {
+		return BigInt(raw) <= 9_223_372_036_854_775_807n ? raw : null;
+	} catch {
+		return null;
+	}
 }
 
 /** /students/[id] and /students/[id]/edit: one student. */

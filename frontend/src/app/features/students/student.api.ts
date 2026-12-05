@@ -9,6 +9,7 @@ import {
 	StudentDto,
 	StudentPayload,
 	StudentSearchRequest,
+	parseStudentJson,
 	toStudent,
 } from './student.model';
 
@@ -73,32 +74,39 @@ export class StudentApi {
 		return this.cache
 			.get(
 				`${STUDENTS_CACHE_PREFIX}list?${params.toString()}`,
-				() => this.http.get<PagedResponseDto<StudentDto>>(this.url, { params }),
+				() =>
+					this.http
+						.get(this.url, { params, responseType: 'text' })
+						.pipe(map((json) => parseStudentJson<PagedResponseDto<StudentDto>>(json))),
 				options,
 			)
 			.pipe(map((dto) => toPagedResponse(dto, toStudent)));
 	}
 
 	/** Получить детальную информацию о студенте по ISU ID (GET) */
-	getByIsuId(isuId: number, options?: CacheOptions): Observable<Student> {
+	getByIsuId(isuId: string, options?: CacheOptions): Observable<Student> {
 		return this.cache
 			.get(
 				`${STUDENTS_CACHE_PREFIX}item:${isuId}`,
-				() => this.http.get<StudentDto>(`${this.url}/${isuId}`),
+				() =>
+					this.http
+						.get(`${this.url}/${isuId}`, { responseType: 'text' })
+						.pipe(map((json) => parseStudentJson<StudentDto>(json))),
 				options,
 			)
 			.pipe(map(toStudent));
 	}
 
 	/** Warm the cache before the user opens a student (hover over a link). Errors are ignored. */
-	prefetch(isuId: number): void {
+	prefetch(isuId: string): void {
 		this.getByIsuId(isuId).subscribe({ error: () => undefined });
 	}
 
 	/** Создать нового студента (POST) */
 	create(data: StudentPayload): Observable<Student> {
 		return this.http
-			.post<StudentDto>(this.url, toPayload(data))
+			.post(this.url, toPayload(data), { responseType: 'text' })
+			.pipe(map((json) => parseStudentJson<StudentDto>(json)))
 			.pipe(this.invalidateStudents(), map(toStudent));
 	}
 
@@ -106,14 +114,15 @@ export class StudentApi {
 	 * Обновить информацию о студенте по ISU ID (PATCH)
 	 * @param isuId ТЕКУЩИЙ ISU ID студента (в data.isuId может прийти новый)
 	 */
-	update(isuId: number, data: StudentPayload): Observable<Student> {
+	update(isuId: string, data: StudentPayload): Observable<Student> {
 		return this.http
-			.patch<StudentDto>(`${this.url}/${isuId}`, toPayload(data))
+			.patch(`${this.url}/${isuId}`, toPayload(data), { responseType: 'text' })
+			.pipe(map((json) => parseStudentJson<StudentDto>(json)))
 			.pipe(this.invalidateStudents(), map(toStudent));
 	}
 
 	/** Удалить студента по ISU ID (DELETE) */
-	delete(isuId: number): Observable<void> {
+	delete(isuId: string): Observable<void> {
 		return this.http.delete<void>(`${this.url}/${isuId}`).pipe(this.invalidateStudents());
 	}
 

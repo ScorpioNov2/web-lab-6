@@ -45,7 +45,7 @@ describe('StudentApi', () => {
 			expect(toStudent({})).toEqual({
 				fullName: '',
 				groupName: '',
-				isuId: 0,
+				isuId: '',
 				dormitoryNumber: 0,
 				roomNumber: '',
 				settlementTerm: null,
@@ -59,7 +59,8 @@ describe('StudentApi', () => {
 				settlementTerm: '2026-09-01',
 				notes: null,
 			});
-			expect(student.isuId).toBe(123456);
+			expect(student.isuId).toBe('123456');
+			expect(toStudent({ isuId: '9223372036854775807' }).isuId).toBe('9223372036854775807');
 			expect(student.settlementTerm).toEqual(new Date('2026-09-01'));
 			expect(student.notes).toBe('');
 		});
@@ -100,10 +101,10 @@ describe('StudentApi', () => {
 		});
 
 		it('PATCHes the CURRENT isuId and sends only the known fields', () => {
-			api.update(5, {
+			api.update('5', {
 				fullName: 'A',
 				groupName: 'G',
-				isuId: 6,
+				isuId: '6',
 				dormitoryNumber: 1,
 				roomNumber: '10',
 				settlementTerm: '2026-09-01',
@@ -117,7 +118,7 @@ describe('StudentApi', () => {
 			expect(request.request.body).toEqual({
 				fullName: 'A',
 				groupName: 'G',
-				isuId: 6,
+				isuId: '6',
 				dormitoryNumber: 1,
 				roomNumber: '10',
 				settlementTerm: '2026-09-01',
@@ -129,7 +130,7 @@ describe('StudentApi', () => {
 
 		it('DELETE accepts an empty 204 answer', () => {
 			let done = false;
-			api.delete(7).subscribe(() => (done = true));
+			api.delete('7').subscribe(() => (done = true));
 			controller
 				.expectOne(`${BASE}/7`)
 				.flush(null, { status: 204, statusText: 'No Content' });
@@ -191,29 +192,29 @@ describe('StudentApi caching', () => {
 	});
 
 	it('caches single students too, and prefetch warms that cache', () => {
-		api.prefetch(5);
-		controller.expectOne(`${BASE}/5`).flush({ fullName: 'Пётр', isuId: 5 });
+		api.prefetch('5');
+		controller.expectOne(`${BASE}/5`).flush({ fullName: 'Пётр', isuId: '5' });
 		let student: unknown;
-		api.getByIsuId(5).subscribe((v) => (student = v));
+		api.getByIsuId('5').subscribe((v) => (student = v));
 		controller.expectNone(`${BASE}/5`);
 		expect(student).toMatchObject({ fullName: 'Пётр' });
 	});
 
 	it('a prefetch that fails is silent', () => {
-		api.prefetch(9);
+		api.prefetch('9');
 		controller.expectOne(`${BASE}/9`).flush({ message: 'x' }, { status: 404, statusText: 'x' });
 	});
 
 	it.each<[string, () => Observable<unknown>, string, string]>([
-		['create', () => api.create({ isuId: 2 } as never), 'POST', BASE],
-		['update', () => api.update(1, { isuId: 1 } as never), 'PATCH', `${BASE}/1`],
-		['delete', () => api.delete(1), 'DELETE', `${BASE}/1`],
+		['create', () => api.create({ isuId: '2' } as never), 'POST', BASE],
+		['update', () => api.update('1', { isuId: '1' } as never), 'PATCH', `${BASE}/1`],
+		['delete', () => api.delete('1'), 'DELETE', `${BASE}/1`],
 	])(
 		'%s invalidates everything cached about students (event-based revalidation)',
 		(_name, write, method, url) => {
 			api.search({ page: 0, size: 10 }).subscribe();
 			controller.expectOne((r) => r.url === BASE).flush(page);
-			api.getByIsuId(1).subscribe();
+			api.getByIsuId('1').subscribe();
 			controller.expectOne(`${BASE}/1`).flush({ isuId: 1 });
 
 			write().subscribe();
@@ -225,7 +226,7 @@ describe('StudentApi caching', () => {
 
 			api.search({ page: 0, size: 10 }).subscribe();
 			controller.expectOne((r) => r.url === BASE).flush(page); // fetched again: the cache was dropped
-			api.getByIsuId(1).subscribe();
+			api.getByIsuId('1').subscribe();
 			controller.expectOne(`${BASE}/1`).flush({ isuId: 1 });
 		},
 	);
@@ -233,7 +234,7 @@ describe('StudentApi caching', () => {
 	it('a FAILED write leaves the cache alone', () => {
 		api.search({ page: 0, size: 10 }).subscribe();
 		controller.expectOne((r) => r.url === BASE).flush(page);
-		api.delete(1).subscribe({ error: () => undefined });
+		api.delete('1').subscribe({ error: () => undefined });
 		controller
 			.expectOne(`${BASE}/1`)
 			.flush({ message: 'no' }, { status: 500, statusText: 'x' });

@@ -1,2 +1,43 @@
 steps.txt
+
+# Local environment files and secrets
 .env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Private keys and local certificates
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Dependencies and generated build output
+node_modules/
+node-backend/data/
+node-backend/*.ndjson
+dist/
+build/
+target/
+.angular/
+coverage/
+.cache/
+
+# Temporary files and logs
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+Thumbs.db
+.DS_Store

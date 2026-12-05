@@ -1,0 +1,69 @@
+@if (mode(); as currentMode) {
+	<app-modal-shell [title]="title()" (closed)="close()">
+		@if (currentMode === 'audit') {
+			<div class="lab6-audit-filter">
+				<label>
+					Действие
+					<select [value]="eventType()" (change)="setEventType($any($event.target).value); loadAudit()">
+						<option value="">Все</option>
+						<option value="STUDENT_CREATED">Создание</option>
+						<option value="STUDENT_UPDATED">Изменение</option>
+						<option value="STUDENT_DELETED">Удаление</option>
+					</select>
+				</label>
+				<label>
+					ИСУ ID
+					<input
+						type="text"
+						inputmode="numeric"
+						[value]="studentId()"
+						(input)="setStudentId($any($event.target).value)"
+					/>
+				</label>
+				<button type="button" class="btn btn-primary" [disabled]="busy()" (click)="loadAudit()">Применить</button>
+			</div>
+			@if (busy()) {
+				<p>Загрузка журнала...</p>
+			} @else if (events().length === 0) {
+				<p>Записей не найдено.</p>
+			} @else {
+				<div class="lab6-audit-list">
+					@for (event of events(); track event.eventId) {
+						<article class="lab6-audit-item">
+							<strong>{{ formatDate(event.occurredAt) }}</strong>
+							<span>{{ event.actor }} · {{ event.eventType }} · ИСУ ID: {{ event.studentId }}</span>
+							<pre>{{ formatDetails(event) }}</pre>
+						</article>
+					}
+				</div>
+			}
+			<ng-container ngProjectAs="[modal-footer]">
+				<button type="button" class="btn btn-secondary" [disabled]="offset() === 0" (click)="pagePrevious()">Назад</button>
+				<span class="lab6-page-info">{{ offset() + 1 }}–{{ offset() + events().length }} из {{ total() }}</span>
+				<button type="button" class="btn btn-secondary" [disabled]="offset() + limit >= total()" (click)="pageNext()">Далее</button>
+			</ng-container>
+		} @else if (currentMode === 'import') {
+			<p>Импорт вставляет только новые записи. Повторяющиеся ИСУ ID пропускаются с отчётом о частичном результате. Отмена не откатывает уже созданные записи.</p>
+			<input type="file" accept=".csv,text/csv" [disabled]="busy()" (change)="onImportFile($event)" />
+			@if (importProgress()) { <p>{{ importProgress() }}</p> }
+			@if (importResult()) { <p>{{ importResult() }}</p> }
+			@if (importErrors().length > 0) {
+				<ul>
+					@for (error of importErrors(); track $index) {
+						<li>{{ error }}</li>
+					}
+				</ul>
+			}
+			<ng-container ngProjectAs="[modal-footer]">
+				<button type="button" class="btn btn-danger" [disabled]="!busy()" (click)="cancelImport()">Отмена передачи</button>
+			</ng-container>
+		} @else {
+			<p>Экспорт выполняется через установленные WebRTC-сообщения. Скачивание начнётся только после полной и корректной передачи файла.</p>
+			@if (exportProgress()) { <p>{{ exportProgress() }}</p> }
+			<ng-container ngProjectAs="[modal-footer]">
+				<button type="button" class="btn btn-primary" [disabled]="busy()" (click)="startExport()">Экспортировать CSV</button>
+				<button type="button" class="btn btn-danger" [disabled]="!busy()" (click)="cancelExport()">Отмена</button>
+			</ng-container>
+		}
+	</app-modal-shell>
+}

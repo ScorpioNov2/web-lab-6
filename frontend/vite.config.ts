@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 
 // https://analogjs.org/docs/packages/platform/overview
 export default defineConfig(({ mode }) => ({
-	base: mode === 'production' ? '/web-lab-5/' : '/',
+	base: mode === 'github-pages' ? '/web-lab-6/' : '/',
 	build: {
 		target: ['es2020'],
 	},
@@ -17,11 +17,9 @@ export default defineConfig(({ mode }) => ({
 	},
 	plugins: [
 		analog({
-			// Server-side rendering is on; `npm run build` produces dist/analog (Nitro server + client).
-			ssr: false,
-			// By default Analog prerenders "/" into a static index.html, and Nitro serves static files
-			// BEFORE the middleware: the auth rules would be skipped for that URL. Every page here
-			// depends on who is signed in, so nothing is prerendered ([] switches the default off).
+			// GitHub Pages is static hosting; the normal production build uses Nitro SSR.
+			ssr: mode !== 'github-pages',
+			// Pages are user-specific, so do not bake authenticated or guest content into static files.
 			prerender: { routes: [] },
 		}),
 	],
