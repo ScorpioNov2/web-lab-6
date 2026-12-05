@@ -19,6 +19,7 @@ import { LoadingService } from './shared/ui/loading/loading.service';
 import { FallingEffect } from './theme/falling-effect/falling-effect';
 import { ThemeFrame } from './theme/theme-frame/theme-frame';
 import { WelcomePigeon } from './theme/welcome-pigeon/welcome-pigeon';
+import { WebRtcService } from './core/webrtc/webrtc.service';
 
 /** Application shell: themed page frame, header, the routed screen and the global overlays. */
 @Component({
@@ -40,6 +41,7 @@ export class App {
 	private readonly auth = inject(AuthService);
 	private readonly alert = inject(AlertService);
 	protected readonly loading = inject(LoadingService);
+	private readonly realtime = inject(WebRtcService);
 
 	constructor() {
 		// Loading state: a navigation is "loading" while its resolvers fetch data. The first

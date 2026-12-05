@@ -38,6 +38,11 @@
 		>
 			Удаление
 		</button>
+		@if (auth.canManageStudents()) {
+			<button type="button" class="btn btn-secondary" (click)="openLab6('audit')">Журнал действий</button>
+			<button type="button" class="btn btn-secondary" [disabled]="!auth.canManageStudents()" (click)="openLab6('import')">Импорт CSV</button>
+			<button type="button" class="btn btn-secondary" [disabled]="!auth.canManageStudents()" (click)="openLab6('export')">Экспорт CSV</button>
+		}
 	</div>
 </section>
 
@@ -85,3 +90,4 @@
 
 <!-- popups of the child routes: /students/new, /students/:id, /students/:id/edit, /profile -->
 <router-outlet />
+<app-lab6-tools />

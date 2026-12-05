@@ -26,7 +26,9 @@ function resolve<T>(
 
 describe('parseIsuId', () => {
 	it('accepts positive integers only', () => {
-		expect(parseIsuId('400123')).toBe(400123);
+		expect(parseIsuId('400123')).toBe('400123');
+		expect(parseIsuId('9223372036854775807')).toBe('9223372036854775807');
+		expect(parseIsuId('9223372036854775808')).toBeNull();
 		for (const bad of [
 			null,
 			'',
@@ -37,7 +39,7 @@ describe('parseIsuId', () => {
 			'abc',
 			'12abc',
 			' 5',
-			'1'.repeat(16),
+			'9223372036854775808',
 		]) {
 			expect(parseIsuId(bad)).toBeNull();
 		}
@@ -85,7 +87,7 @@ describe('route resolvers', () => {
 			.flush({ fullName: 'Иван Петров', isuId: 400123 });
 		expect(result()).toMatchObject({
 			ok: true,
-			data: { fullName: 'Иван Петров', isuId: 400123 },
+			data: { fullName: 'Иван Петров', isuId: '400123' },
 		});
 	});
 

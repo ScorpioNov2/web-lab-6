@@ -18,16 +18,16 @@ export class StudentTable {
 	readonly sortField = input('');
 	readonly sortDirection = input<SortDirection>('');
 	/** ISU ID of the selected row */
-	readonly focusedIsuId = input<number | null>(null);
+	readonly focusedIsuId = input<string | null>(null);
 
 	/** A column header was clicked */
 	readonly sort = output<string>();
 	/** A row was clicked (selected) */
-	readonly rowSelect = output<number>();
+	readonly rowSelect = output<string>();
 	/** A row was double-clicked (open details) */
-	readonly rowOpen = output<number>();
+	readonly rowOpen = output<string>();
 	/** The pointer or keyboard focus reached a row: a good moment to warm the cache */
-	readonly rowHover = output<number>();
+	readonly rowHover = output<string>();
 
 	protected readonly columns: Column[] = [
 		{ field: 'fullName', label: 'ФИО Студента' },
@@ -51,7 +51,7 @@ export class StudentTable {
 				: 'none';
 	}
 
-	protected onRowSpace(event: Event, isuId: number): void {
+	protected onRowSpace(event: Event, isuId: string): void {
 		event.preventDefault(); // do not scroll the page
 		this.rowSelect.emit(isuId);
 	}

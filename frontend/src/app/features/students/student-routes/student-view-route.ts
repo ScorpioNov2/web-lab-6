@@ -64,7 +64,7 @@ export class StudentViewRoute {
 		void this.router.navigate(['/students'], { queryParamsHandling: 'preserve' });
 	}
 
-	protected edit(isuId: number): void {
+	protected edit(isuId: string): void {
 		void this.router.navigate(['/students', isuId, 'edit'], {
 			queryParamsHandling: 'preserve',
 		});
@@ -77,7 +77,7 @@ export class StudentViewRoute {
 		});
 	}
 
-	protected async remove(isuId: number): Promise<void> {
+	protected async remove(isuId: string): Promise<void> {
 		this.close(); // the popup closes right away
 		try {
 			await firstValueFrom(this.api.delete(isuId));
